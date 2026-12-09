@@ -131,12 +131,16 @@ function getAuthMode(): 'env' | 'claimed' | 'unclaimed' {
   return 'unclaimed';
 }
 
+function safeEqualDigest(aStr: string, bStr: string): boolean {
+  const a = crypto.createHash('sha256').update(aStr).digest();
+  const b = crypto.createHash('sha256').update(bStr).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 function verifyPasscode(candidate: string): boolean {
   const envPass = process.env.ADMIN_PASSCODE?.trim();
   if (envPass && envPass.length > 0) {
-    const a = crypto.createHash('sha256').update(candidate).digest();
-    const b = crypto.createHash('sha256').update(envPass).digest();
-    return crypto.timingSafeEqual(a, b);
+    return safeEqualDigest(candidate, envPass) || safeEqualDigest(candidate.trim(), envPass);
   }
   if (!fs.existsSync(AUTH_FILE)) return false;
   try {
@@ -144,10 +148,13 @@ function verifyPasscode(candidate: string): boolean {
       salt: string;
       hash: string;
     };
-    const candidateHash = crypto.scryptSync(candidate, stored.salt, 64);
     const storedHash = Buffer.from(stored.hash, 'hex');
-    if (candidateHash.length !== storedHash.length) return false;
-    return crypto.timingSafeEqual(candidateHash, storedHash);
+    const exactHash = crypto.scryptSync(candidate, stored.salt, 64);
+    if (exactHash.length === storedHash.length && crypto.timingSafeEqual(exactHash, storedHash)) {
+      return true;
+    }
+    const trimmedHash = crypto.scryptSync(candidate.trim(), stored.salt, 64);
+    return trimmedHash.length === storedHash.length && crypto.timingSafeEqual(trimmedHash, storedHash);
   } catch {
     return false;
   }
@@ -249,6 +256,7 @@ function detectImageType(buf: Buffer): 'png' | 'jpg' | 'webp' | null {
 async function startServer(): Promise<void> {
   ensureDataDirs();
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '4mb' }));
 
   app.use('/uploads', (_req, res, next) => {

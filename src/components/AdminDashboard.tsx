@@ -5,12 +5,15 @@ import {
   ArrowUp,
   Check,
   Download,
+  Eye,
+  EyeOff,
   Inbox,
   Lock,
   LogOut,
   Plus,
   RotateCcw,
   Save,
+  ServerOff,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -94,15 +97,17 @@ export function AdminDashboard({
   onPortfolioUpdated,
   onExitAdmin,
 }: AdminDashboardProps) {
-  const [authStatus, setAuthStatus] = useState<'loading' | 'unclaimed' | 'locked' | 'unlocked'>(
-    'loading'
-  );
+  const [authStatus, setAuthStatus] = useState<
+    'loading' | 'unclaimed' | 'locked' | 'unlocked' | 'offline'
+  >('loading');
   const [authMode, setAuthMode] = useState<'env' | 'claimed' | 'unclaimed'>('unclaimed');
   const [adminToken, setAdminToken] = useState<string>('');
   const [passcodeInput, setPasscodeInput] = useState('');
   const [confirmInput, setConfirmInput] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [staticDraftMode, setStaticDraftMode] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [draft, setDraft] = useState<PortfolioData>(() => cloneData(portfolio));
@@ -123,8 +128,17 @@ export function AdminDashboard({
   useEffect(() => {
     let active = true;
     fetch('/api/auth/status')
-      .then((res) => res.json())
-      .then((data: { authenticated: boolean; mode: 'env' | 'claimed' | 'unclaimed' }) => {
+      .then(async (res) => {
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('application/json')) {
+          throw new Error('backend_unavailable');
+        }
+        return (await res.json()) as {
+          authenticated: boolean;
+          mode: 'env' | 'claimed' | 'unclaimed';
+        };
+      })
+      .then((data) => {
         if (!active) return;
         setAuthMode(data.mode);
         if (data.mode === 'unclaimed') {
@@ -134,7 +148,7 @@ export function AdminDashboard({
         }
       })
       .catch(() => {
-        if (active) setAuthStatus('locked');
+        if (active) setAuthStatus('offline');
       });
     return () => {
       active = false;
@@ -208,6 +222,11 @@ export function AdminDashboard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode: passcodeInput }),
       });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        setAuthStatus('offline');
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setAuthError(data.error || 'Invalid passcode.');
@@ -217,7 +236,7 @@ export function AdminDashboard({
         setPasscodeInput('');
       }
     } catch {
-      setAuthError('Network error signing in.');
+      setAuthError('Could not reach the authentication server.');
     } finally {
       setAuthBusy(false);
     }
@@ -231,7 +250,8 @@ export function AdminDashboard({
       }).catch(() => {});
     }
     setAdminToken('');
-    setAuthStatus('locked');
+    setStaticDraftMode(false);
+    setAuthStatus(authStatus === 'offline' ? 'offline' : 'locked');
   };
 
   const updateDraft = (updater: (prev: PortfolioData) => PortfolioData) => {
@@ -241,6 +261,14 @@ export function AdminDashboard({
   };
 
   const handleSave = async () => {
+    if (staticDraftMode) {
+      onPortfolioUpdated(draft);
+      setDirty(false);
+      setStatusMessage(
+        'Updated live session preview. Export JSON Snapshot in Overview to update src/data/defaultPortfolio.ts permanently.'
+      );
+      return;
+    }
     setSaving(true);
     setStatusMessage('');
     try {
@@ -377,13 +405,13 @@ export function AdminDashboard({
   const unreadCount = messages.filter((m) => !m.read).length;
 
   // Authentication Gate
-  if (authStatus !== 'unlocked') {
+  if (authStatus !== 'unlocked' && !staticDraftMode) {
     return (
       <div className="min-h-screen bg-[#101B19] text-[#F0EBDD] flex flex-col items-center justify-center px-4 py-12 retro-grid-bg">
         <div className="w-full max-w-md border border-[#89948C]/35 bg-[#192723]">
           <div className="flex items-center justify-between border-b border-[#89948C]/25 bg-[#101B19] px-5 py-3">
             <span className="font-mono text-xs text-[#D6B77B]">
-              RETRO//FUTURE · ADMIN CONSOLE
+              {portfolio.personal.brandName} · ADMIN CONSOLE
             </span>
             <button
               type="button"
@@ -396,7 +424,41 @@ export function AdminDashboard({
           </div>
 
           {authStatus === 'loading' ? (
-            <div className="p-8 font-mono text-xs text-[#89948C]">Checking session status...</div>
+            <div className="p-8 font-mono text-xs text-[#89948C]">Checking server session...</div>
+          ) : authStatus === 'offline' ? (
+            <div className="p-6 sm:p-8 space-y-5">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-[#D6B77B]">
+                  <ServerOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <h1 className="font-display text-xl font-bold text-[#F0EBDD]">
+                    Backend Server Not Running
+                  </h1>
+                </div>
+                <p className="text-sm text-[#F0EBDD]/85 leading-relaxed">
+                  Halaman ini berjalan sebagai build frontend statis (misalnya Vercel/GitHub Pages tanpa proses Node <code className="text-[#D6B77B]">server.ts</code>), sehingga autentikasi server dan penyimpanan file tidak aktif.
+                </p>
+                <p className="text-xs font-mono text-[#89948C] leading-relaxed">
+                  Untuk mengaktifkan /admin penuh dari GitHub, jalankan server Node (<code className="text-[#D7E6C4]">npm run build &amp;&amp; npm start</code>) dengan environment variable <code className="text-[#D7E6C4]">ADMIN_PASSCODE</code> di host Node (Render, Railway, Fly.io, atau VPS).
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStaticDraftMode(true)}
+                  className="w-full bg-[#A4D65E] px-4 py-3 font-mono text-xs font-semibold text-[#101B19] hover:bg-[#D7E6C4]"
+                >
+                  Open Local Draft Editor (Export JSON)
+                </button>
+                <button
+                  type="button"
+                  onClick={onExitAdmin}
+                  className="w-full border border-[#89948C]/35 px-4 py-2.5 font-mono text-xs text-[#F0EBDD] hover:border-[#A4D65E]"
+                >
+                  Back to Portfolio
+                </button>
+              </div>
+            </div>
           ) : authStatus === 'unclaimed' ? (
             <form onSubmit={handleSetupPasscode} className="p-6 sm:p-8 space-y-5">
               <div className="space-y-2">
@@ -407,7 +469,7 @@ export function AdminDashboard({
                   </h1>
                 </div>
                 <p className="text-sm text-[#F0EBDD]/80 leading-relaxed">
-                  No admin passcode is configured yet. Create a passcode (minimum 8 characters) to lock this /admin console. You can also override it anytime via the <code className="text-[#D6B77B]">ADMIN_PASSCODE</code> environment variable.
+                  No admin passcode is configured yet. Create a passcode (minimum 8 characters) to lock this /admin console. You can also set it via the <code className="text-[#D6B77B]">ADMIN_PASSCODE</code> environment variable.
                 </p>
               </div>
 
@@ -415,15 +477,25 @@ export function AdminDashboard({
                 <label htmlFor="setup-pass" className="block font-mono text-xs text-[#D7E6C4]">
                   New Admin Passcode
                 </label>
-                <input
-                  id="setup-pass"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={passcodeInput}
-                  onChange={(e) => setPasscodeInput(e.target.value)}
-                  className="w-full border border-[#89948C]/35 bg-[#101B19] px-3.5 py-2.5 text-sm text-[#F0EBDD] focus:border-[#A4D65E] focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    id="setup-pass"
+                    type={showPasscode ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={passcodeInput}
+                    onChange={(e) => setPasscodeInput(e.target.value)}
+                    className="w-full border border-[#89948C]/35 bg-[#101B19] pl-3.5 pr-10 py-2.5 text-sm text-[#F0EBDD] focus:border-[#A4D65E] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode((v) => !v)}
+                    aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#89948C] hover:text-[#F0EBDD]"
+                  >
+                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -432,7 +504,7 @@ export function AdminDashboard({
                 </label>
                 <input
                   id="setup-confirm"
-                  type="password"
+                  type={showPasscode ? 'text' : 'password'}
                   required
                   minLength={8}
                   value={confirmInput}
@@ -461,7 +533,9 @@ export function AdminDashboard({
                   </h1>
                 </div>
                 <p className="text-sm text-[#F0EBDD]/80">
-                  Enter your {authMode === 'env' ? 'configured environment' : 'admin'} passcode to manage portfolio content and view inbox messages.
+                  {authMode === 'env'
+                    ? 'Enter the ADMIN_PASSCODE configured in your server environment / Secrets.'
+                    : 'Enter your initialized admin passcode to manage portfolio content and inbox messages.'}
                 </p>
               </div>
 
@@ -469,14 +543,24 @@ export function AdminDashboard({
                 <label htmlFor="login-pass" className="block font-mono text-xs text-[#D7E6C4]">
                   Passcode
                 </label>
-                <input
-                  id="login-pass"
-                  type="password"
-                  required
-                  value={passcodeInput}
-                  onChange={(e) => setPasscodeInput(e.target.value)}
-                  className="w-full border border-[#89948C]/35 bg-[#101B19] px-3.5 py-2.5 text-sm text-[#F0EBDD] focus:border-[#A4D65E] focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    id="login-pass"
+                    type={showPasscode ? 'text' : 'password'}
+                    required
+                    value={passcodeInput}
+                    onChange={(e) => setPasscodeInput(e.target.value)}
+                    className="w-full border border-[#89948C]/35 bg-[#101B19] pl-3.5 pr-10 py-2.5 text-sm text-[#F0EBDD] focus:border-[#A4D65E] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode((v) => !v)}
+                    aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#89948C] hover:text-[#F0EBDD]"
+                  >
+                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {authError && <p className="font-mono text-xs text-[#D6B77B]">{authError}</p>}
