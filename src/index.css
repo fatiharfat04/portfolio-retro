@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Syne", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-void: #101B19;
+  --color-surface: #192723;
+  --color-forest: #244C3B;
+  --color-lime: #A4D65E;
+  --color-amber: #D6B77B;
+  --color-cream: #F0EBDD;
+  --color-soft-green: #D7E6C4;
+  --color-muted: #89948C;
+}
+
+@layer base {
+  html {
+    background-color: #101B19;
+    color: #F0EBDD;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid #A4D65E;
+    outline-offset: 2px;
+  }
+}
+
+.retro-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(137, 148, 140, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(137, 148, 140, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.retro-noise {
+  background-image: radial-gradient(rgba(240, 235, 221, 0.04) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.retro-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(16, 27, 25, 0) 0px,
+    rgba(16, 27, 25, 0) 2px,
+    rgba(0, 0, 0, 0.14) 3px,
+    rgba(0, 0, 0, 0.14) 4px
+  );
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
