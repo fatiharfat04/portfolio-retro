@@ -46,7 +46,7 @@ export function Footer({ personal, socials, onOpenAdmin }: FooterProps) {
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="text-[#89948C] hover:text-[#A4D65E] underline underline-offset-4 transition-colors"
+              className="hidden text-[#89948C] hover:text-[#A4D65E] underline underline-offset-4 transition-colors"
             >
               Admin Console
             </button>
